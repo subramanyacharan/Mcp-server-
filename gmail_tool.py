@@ -123,3 +123,49 @@ def create_email_draft(to: str, subject: str, body: str):
             "message": "Unexpected error occurred",
             "details": str(e)
         }
+
+from email.mime.multipart import MIMEMultipart
+
+def draft_pulse_email(recipient: str, subject: str, body_text: str, doc_link: str):
+    """Creates an HTML Gmail draft with a Google Doc link."""
+    try:
+        logger.info("Starting draft_pulse_email")
+        if not recipient or not subject or not body_text or not doc_link:
+            return {"status": "error", "message": "recipient, subject, body_text, and doc_link are required"}
+        
+        creds = get_creds()
+        service = build("gmail", "v1", credentials=creds)
+        
+        message = MIMEMultipart("alternative")
+        message["to"] = recipient
+        message["subject"] = subject
+        
+        html_body = f"""
+        <html>
+          <body>
+            <h2>Weekly Pulse Summary</h2>
+            <p>Here is the latest pulse note:</p>
+            <pre style="font-family: sans-serif; white-space: pre-wrap;">{body_text}</pre>
+            <br>
+            <p><strong><a href="{doc_link}">Click here to view the full Google Doc</a></strong></p>
+          </body>
+        </html>
+        """
+        message.attach(MIMEText(html_body, "html"))
+        
+        raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
+        
+        draft = service.users().drafts().create(
+            userId="me",
+            body={"message": {"raw": raw}}
+        ).execute()
+        
+        logger.info("Pulse email draft created successfully")
+        return {
+            "status": "success",
+            "message": "Pulse draft created",
+            "draft_id": draft.get("id")
+        }
+    except Exception as e:
+        logger.error(f"Error in draft_pulse_email: {e}")
+        return {"status": "error", "message": "Failed to create pulse draft", "details": str(e)}

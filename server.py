@@ -3,7 +3,7 @@ import os
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from docs_tool import append_to_doc, create_weekly_pulse_doc
-from gmail_tool import create_email_draft
+from gmail_tool import create_email_draft, draft_pulse_email
 
 # Re-create credentials.json from environment variable for Google libraries
 if os.environ.get("GOOGLE_CREDENTIALS_JSON"):
@@ -37,6 +37,12 @@ class EmailInput(BaseModel):
     to: str 
     subject: str
     body: str
+
+class DraftPulseEmailInput(BaseModel):
+    recipient: str
+    subject: str
+    body_text: str
+    doc_link: str
 
 
 # ---------------- APPROVAL LAYER ---------------- #
@@ -88,6 +94,10 @@ def list_tools():
         {
             "name": "create_email_draft",
             "description": "Create Gmail draft"
+        },
+        {
+            "name": "draft_pulse_email",
+            "description": "Create an HTML Gmail draft with a link to the Weekly Pulse Google Doc"
         }
     ]
 
@@ -164,6 +174,23 @@ def run_email(data: EmailInput):
             detail=str(e)
         )
 
+# ---------------- DRAFT PULSE EMAIL TOOL ---------------- #
+@app.post("/draft_pulse_email")
+def run_draft_pulse_email(data: DraftPulseEmailInput):
+    try:
+        logger.info("Received request for draft_pulse_email")
+        if not approve("draft_pulse_email", data.dict()):
+            return {"status": "rejected", "message": "User rejected the action"}
+        result = draft_pulse_email(
+            recipient=data.recipient,
+            subject=data.subject,
+            body_text=data.body_text,
+            doc_link=data.doc_link
+        )
+        return result
+    except Exception as e:
+        logger.error(f"Error in draft_pulse_email: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 # ---------------- HEALTH CHECK ---------------- #
 @app.get("/")
