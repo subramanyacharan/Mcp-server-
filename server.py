@@ -2,7 +2,7 @@ import logging
 import os
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from docs_tool import append_to_doc
+from docs_tool import append_to_doc, create_weekly_pulse_doc
 from gmail_tool import create_email_draft
 
 # Re-create credentials.json from environment variable for Google libraries
@@ -27,6 +27,10 @@ app = FastAPI(title="Google MCP Server")
 class AppendDocInput(BaseModel):
     doc_id: str
     content: str
+
+class CreateDocInput(BaseModel):
+    content: str
+    title: str = "Weekly Pulse Note"
 
 
 class EmailInput(BaseModel):
@@ -78,6 +82,10 @@ def list_tools():
             "description": "Append content to Google Doc"
         },
         {
+            "name": "create_weekly_pulse_doc",
+            "description": "Create a new Google Doc with the weekly pulse content"
+        },
+        {
             "name": "create_email_draft",
             "description": "Create Gmail draft"
         }
@@ -112,6 +120,20 @@ def run_append(data: AppendDocInput):
             detail=str(e)
         )
 
+
+# ---------------- CREATE DOC TOOL ---------------- #
+@app.post("/create_weekly_pulse_doc")
+def run_create_doc(data: CreateDocInput):
+    try:
+        logger.info("Received request for create_weekly_pulse_doc")
+        if not approve("create_weekly_pulse_doc", data.dict()):
+            return {"status": "rejected", "message": "User rejected the action"}
+        result = create_weekly_pulse_doc(content=data.content, title=data.title)
+        logger.info("create_weekly_pulse_doc executed successfully")
+        return result
+    except Exception as e:
+        logger.error(f"Error in create_weekly_pulse_doc: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 # ---------------- EMAIL TOOL ---------------- #
 @app.post("/create_email_draft")
